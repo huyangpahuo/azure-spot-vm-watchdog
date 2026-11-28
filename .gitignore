@@ -1,0 +1,14 @@
+# Local configuration and private exports
+.env
+.env.*
+*.local.json
+*.private.json
+*.token
+.n8n/
+*.log
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

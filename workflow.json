@@ -1,0 +1,672 @@
+{
+  "name": "Azure Spot VM Watchdog",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "fd14f48a-fa9d-4dc8-a43b-e06f3f6a1c94",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "45e425dd-78db-4ccd-a5ac-56d84aa94ce4",
+              "name": "subscriptionId",
+              "value": "YOUR_SUBSCRIPTION_ID",
+              "type": "string"
+            },
+            {
+              "id": "1c89e120-0e3d-41f1-aad3-f788ff728ea0",
+              "name": "resourceGroup",
+              "value": "YOUR_RESOURCE_GROUP",
+              "type": "string"
+            },
+            {
+              "id": "a653210e-810e-4ea0-88c2-88bdf087cb0b",
+              "name": "vmName",
+              "value": "YOUR_VM_NAME",
+              "type": "string"
+            },
+            {
+              "id": "fefaf772-befb-41cf-a5b1-c254e0e1a759",
+              "name": "window1Start",
+              "value": "00:00",
+              "type": "string"
+            },
+            {
+              "id": "a3f1f386-5f5b-4406-b15e-87052de5143f",
+              "name": "window1End",
+              "value": "06:00",
+              "type": "string"
+            },
+            {
+              "id": "1b5c0ade-a4ef-4191-9519-1baf7e5e7e5e",
+              "name": "window2Start",
+              "value": "12:00",
+              "type": "string"
+            },
+            {
+              "id": "054ac314-635b-4ef6-afae-715bbfcf202d",
+              "name": "window2End",
+              "value": "13:00",
+              "type": "string"
+            },
+            {
+              "id": "130339fb-035a-469e-8e85-b5364874cab5",
+              "name": "window3Start",
+              "value": "22:00",
+              "type": "string"
+            },
+            {
+              "id": "c3a3f18a-2388-4e2d-8ff5-e0aa4422c49f",
+              "name": "window3End",
+              "value": "23:00",
+              "type": "string"
+            },
+            {
+              "id": "8f310585-f4dc-4163-b421-67bad183621c",
+              "name": "currentTime",
+              "value": "={{ $now.toFormat(\"HH:mm\") }}",
+              "type": "string"
+            },
+            {
+              "id": "10141a4c-2195-4e5e-8b01-defeb3be2c68",
+              "name": "timezone",
+              "value": "={{ $now.zoneName }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "f0a1dad6-203c-4106-b9bc-2dac92e31447",
+      "name": "Workflow Configuration"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "65ddfed2-d20a-4298-888c-752cfeea557f",
+              "leftValue": "={{\n  (() => {\n    const config = $('Workflow Configuration').first().json;\n    const isClock = (value) =>\n      typeof value === 'string' && value.length === 5 && /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(value);\n    const subscriptionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;\n    const hasTargetName = (value, placeholder) =>\n      typeof value === 'string' && value.trim() === value && value !== '' && value !== placeholder;\n    return config.subscriptionId?.length === 36\n      && subscriptionId.test(config.subscriptionId)\n      && hasTargetName(config.resourceGroup, 'YOUR_RESOURCE_GROUP')\n      && hasTargetName(config.vmName, 'YOUR_VM_NAME')\n      && isClock(config.currentTime)\n      && [1, 2, 3].every((index) => {\n        const start = config['window' + index + 'Start'];\n        const end = config['window' + index + 'End'];\n        return isClock(start) && (isClock(end) || end === '24:00');\n      });\n  })()\n}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "9484f20f-53ab-4c67-8ecf-6c0332e58eeb",
+      "name": "Validate Configuration"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "b1f0db15-3759-4db3-a25c-4eab71d0739f",
+              "leftValue": "={{\n  (() => {\n    const config = $('Workflow Configuration').first().json;\n    const time = config.currentTime;\n    return [1, 2, 3].some((index) => {\n      const start = config['window' + index + 'Start'];\n      const end = config['window' + index + 'End'];\n      if (start > end) return time >= start || time < end;\n      return time >= start && time < end;\n    });\n  })()\n}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "aa37e93a-05f0-4198-b779-43253b42a289",
+      "name": "Is Maintenance Time"
+    },
+    {
+      "parameters": {
+        "url": "http://169.254.169.254/metadata/identity/oauth2/token",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "api-version",
+              "value": "2018-02-01"
+            },
+            {
+              "name": "resource",
+              "value": "https://management.azure.com/"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Metadata",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 5000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "method": "GET"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        0
+      ],
+      "id": "538d78dd-44fe-4399-a896-e369d3fe5a21",
+      "name": "Get Azure Token"
+    },
+    {
+      "parameters": {
+        "url": "={{ \"https://management.azure.com/subscriptions/\" + encodeURIComponent($('Workflow Configuration').first().json.subscriptionId) + \"/resourceGroups/\" + encodeURIComponent($('Workflow Configuration').first().json.resourceGroup) + \"/providers/Microsoft.Compute/virtualMachines/\" + encodeURIComponent($('Workflow Configuration').first().json.vmName) + \"/instanceView\" }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "api-version",
+              "value": "2025-04-01"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ \"Bearer \" + ($json.body?.access_token ?? '') }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "method": "GET"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        0
+      ],
+      "id": "9a0ab140-de65-40be-9a05-842e5565bcb2",
+      "name": "Get VM Status"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "afbb08a7-b197-46a4-bee3-56506fc0a353",
+              "leftValue": "={{\n  (() => {\n    const statuses = $json.body?.statuses;\n    if (!Array.isArray(statuses) || !statuses.every((status) => typeof status?.code === 'string')) return false;\n    const powerStates = statuses.filter((status) =>\n      status.code.startsWith('PowerState/'));\n    return powerStates.length === 1 && [\"PowerState/running\", \"PowerState/stopped\"].includes(powerStates[0].code);\n  })()\n}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1344,
+        -96
+      ],
+      "id": "4754af61-020e-4b6e-a8e6-638cbc871c1f",
+      "name": "Need Shutdown"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ \"https://management.azure.com/subscriptions/\" + encodeURIComponent($('Workflow Configuration').first().json.subscriptionId) + \"/resourceGroups/\" + encodeURIComponent($('Workflow Configuration').first().json.resourceGroup) + \"/providers/Microsoft.Compute/virtualMachines/\" + encodeURIComponent($('Workflow Configuration').first().json.vmName) + \"/deallocate\" }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "api-version",
+              "value": "2025-04-01"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ \"Bearer \" + ($('Get Azure Token').first().json.body?.access_token ?? '') }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          },
+          "timeout": 10000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1568,
+        -192
+      ],
+      "id": "b152ee6d-4dda-4a63-b861-8ed1cfbe1140",
+      "name": "Deallocate VM"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "16c4fb83-8ad2-4744-940e-cc7e131f8215",
+              "leftValue": "={{\n  (() => {\n    const statuses = $json.body?.statuses;\n    if (!Array.isArray(statuses) || !statuses.every((status) => typeof status?.code === 'string')) return false;\n    const powerStates = statuses.filter((status) =>\n      status.code.startsWith('PowerState/'));\n    return powerStates.length === 1 && [\"PowerState/deallocated\", \"PowerState/stopped\"].includes(powerStates[0].code);\n  })()\n}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1344,
+        96
+      ],
+      "id": "0909647f-2c4a-4d02-8dfa-6a3e4b7b2bc4",
+      "name": "Need Start"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ \"https://management.azure.com/subscriptions/\" + encodeURIComponent($('Workflow Configuration').first().json.subscriptionId) + \"/resourceGroups/\" + encodeURIComponent($('Workflow Configuration').first().json.resourceGroup) + \"/providers/Microsoft.Compute/virtualMachines/\" + encodeURIComponent($('Workflow Configuration').first().json.vmName) + \"/start\" }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "api-version",
+              "value": "2025-04-01"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ \"Bearer \" + ($('Get Azure Token').first().json.body?.access_token ?? '') }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          },
+          "timeout": 10000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1568,
+        0
+      ],
+      "id": "0b3573b5-451a-420c-8628-42130400cdae",
+      "name": "Start VM"
+    },
+    {
+      "parameters": {
+        "content": "# Azure Spot VM Watchdog\nBased on Community v1.1\n\nMonitor an existing Azure VM and enforce daily downtime. Outside the configured windows, attempt to restart a stopped or deallocated VM.\n\n**Quick setup**\n1. Run n8n on a separate, always-on Azure VM.\n2. Enable its system-assigned managed identity and assign a least-privilege role on the target VM.\n3. Enter target identifiers and downtime windows in **Workflow Configuration**.\n4. Set the workflow timezone and polling interval.\n5. Test both branches on a non-critical VM before activation.\n\nThis is a power-state watchdog, not an application health check. Spot recovery is best effort; capacity, quota and price limits can prevent restart. Disk and other resource charges may continue while deallocated.\n\n[Azure Spot VMs](https://learn.microsoft.com/en-us/azure/virtual-machines/spot-vms)",
+        "height": 650,
+        "width": 580,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -460
+      ],
+      "id": "c6f0b1a3-faaa-47de-aa2e-b365ca218f29",
+      "name": "Sticky Note - Overview"
+    },
+    {
+      "parameters": {
+        "content": "## 1. Schedule and timezone\n**Schedule Trigger** defaults to one minute. Change the interval as needed; avoid rapid polling and overlapping runs.\n\nIn **Workflow Settings**, set the timezone (default UTC). The **Workflow Configuration** node reads the current time in that timezone.\n\nActions occur on the next eligible check, not necessarily at the exact boundary.\n\n[Schedule Trigger documentation](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.scheduletrigger/)",
+        "height": 370,
+        "width": 440,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        -460
+      ],
+      "id": "e8121b5f-189f-46cd-89fd-4d215406e4aa",
+      "name": "Sticky Note - Schedule and time"
+    },
+    {
+      "parameters": {
+        "content": "## 2. Authenticate with Managed Identity\nOn the **controller VM** hosting n8n, enable a system-assigned identity in Azure Portal → VM → Identity.\n\nThe **Get Azure Token** node requests a short-lived Azure Resource Manager access token through IMDS. No API key or client secret is required.\n\nThe n8n runtime must be able to reach IMDS directly (including from a container). This template is not directly compatible with n8n Cloud or non-Azure hosts. Never expose IMDS or token outputs publicly.\n\n[Managed identity token documentation](https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/how-to-use-vm-token)",
+        "height": 370,
+        "width": 420,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        432,
+        -460
+      ],
+      "id": "1788c2fb-13a9-45af-b9b9-86f7afefa496",
+      "name": "Sticky Note - Managed identity"
+    },
+    {
+      "parameters": {
+        "content": "## 3. Maintenance windows\nEdit the six window fields in **Workflow Configuration** using zero-padded 24-hour HH:mm strings.\n\nDefault examples (UTC):\n- 00:00 to 06:00\n- 12:00 to 13:00\n- 22:00 to 23:00\n\nStart is inclusive; end is exclusive. Use 24:00 as an end boundary for midnight. A start later than the end spans midnight. Equal bounds disable a window.\n\n**Validate Configuration** stops the run before Azure calls if the target or time values fail validation. **Is Maintenance Time** checks whether any window contains the sampled time. Disable the workflow before manually stopping the target outside downtime if it must remain off.",
+        "height": 465,
+        "width": 430,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1096,
+        -460
+      ],
+      "id": "1e75e85b-29ea-4f1f-8f8b-ee5bb2bccafb",
+      "name": "Sticky Note - Maintenance windows"
+    },
+    {
+      "parameters": {
+        "content": "## 4. Azure RBAC and target configuration\nCreate a custom role at the appropriate subscription or resource-group scope. Assign it to the controller VM's managed identity at the target VM scope where possible.\n\nRequired management-plane Actions:\n- `Microsoft.Compute/virtualMachines/instanceView/read`\n- `Microsoft.Compute/virtualMachines/start/action`\n- `Microsoft.Compute/virtualMachines/deallocate/action`\n\nDo not grant Owner or Contributor solely for this workflow. Allow time for RBAC propagation.\n\nIn **Workflow Configuration**, replace `subscriptionId`, `resourceGroup` and `vmName` with your target's actual identifiers. All three Azure management requests reference these fields.\n\nFor Spot VMs, use the Deallocate eviction policy; this workflow cannot recreate a deleted VM.\n\n[Azure Compute permissions](https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute)\n[Azure custom roles](https://learn.microsoft.com/en-us/azure/role-based-access-control/custom-roles)",
+        "height": 600,
+        "width": 850,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        200
+      ],
+      "id": "01880efa-64c3-4e4e-8c2c-90c4fa04a4e3",
+      "name": "Sticky Note - Azure permissions and configuration"
+    },
+    {
+      "parameters": {
+        "content": "## 5A. Downtime branch (True)\n**Need Shutdown** checks for `running` or `stopped`. **Deallocate VM** releases compute allocation. This interrupts workloads; ensure they tolerate shutdown.\n\nAlready deallocated, transitional, unknown and ambiguous power states are skipped.",
+        "height": 240,
+        "width": 456,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1554,
+        -500
+      ],
+      "id": "e614509e-cf7d-4179-8d94-d2c6ee6a914a",
+      "name": "Sticky Note - Power-state branches"
+    },
+    {
+      "parameters": {
+        "content": "## 5B. Running branch (False)\n**Need Start** checks for `stopped` or `deallocated`. **Start VM** requests a start, including after a Spot eviction that retained the VM.\n\nAlready running, transitional, unknown and ambiguous power states are skipped. Failed starts may be attempted again on a later scheduled check. Azure may refuse allocation.",
+        "height": 250,
+        "width": 456,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1554,
+        200
+      ],
+      "id": "a57b3522-b610-45d1-a06e-0629c3b4a080",
+      "name": "Sticky Note - Recovery branch"
+    },
+    {
+      "parameters": {
+        "content": "## 6. Test before activation\n1. Keep the workflow inactive and use a non-critical target VM.\n2. Disable Start VM and Deallocate VM for a read-only run. Check Get VM Status without sharing token output. Re-enable the action nodes for step 3.\n3. Set a window covering the current time; run and verify deallocation in Azure Portal. Change the windows to exclude the current time; run and verify start.\n4. Restore intended windows and schedule before activation.\n\nAzure start/deallocate requests can return before completion. Verify final power state in Azure. Execution-history saving is disabled to reduce token exposure; use Azure Activity Log for diagnostics. Add monitoring/backoff for production.",
+        "height": 425,
+        "width": 914,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1096,
+        480
+      ],
+      "id": "2069a070-c486-4883-ac33-97f377bf5f93",
+      "name": "Sticky Note - Test and safety"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Workflow Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Azure Token": {
+      "main": [
+        [
+          {
+            "node": "Get VM Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get VM Status": {
+      "main": [
+        [
+          {
+            "node": "Is Maintenance Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Maintenance Time": {
+      "main": [
+        [
+          {
+            "node": "Need Shutdown",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Need Start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Need Shutdown": {
+      "main": [
+        [
+          {
+            "node": "Deallocate VM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Need Start": {
+      "main": [
+        [
+          {
+            "node": "Start VM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Configuration": {
+      "main": [
+        [
+          {
+            "node": "Validate Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Configuration": {
+      "main": [
+        [
+          {
+            "node": "Get Azure Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "UTC",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveExecutionProgress": false,
+    "saveManualExecutions": false,
+    "executionTimeout": 25
+  },
+  "nodeGroups": [],
+  "tags": []
+}

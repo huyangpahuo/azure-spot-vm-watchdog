@@ -1,0 +1,16 @@
+{
+  "Name": "Azure Spot VM Watchdog",
+  "IsCustom": true,
+  "Description": "Read the runtime state of an Azure VM and request start or deallocation.",
+  "Actions": [
+    "Microsoft.Compute/virtualMachines/instanceView/read",
+    "Microsoft.Compute/virtualMachines/start/action",
+    "Microsoft.Compute/virtualMachines/deallocate/action"
+  ],
+  "NotActions": [],
+  "DataActions": [],
+  "NotDataActions": [],
+  "AssignableScopes": [
+    "/subscriptions/YOUR_SUBSCRIPTION_ID/resourceGroups/YOUR_RESOURCE_GROUP"
+  ]
+}
